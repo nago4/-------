@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>技術解説：PostgreSQL ウィンドウ関数で実現する高度な集計処理</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>📊 ウィンドウ関数マスターガイド</h1>
+        <nav>
+            <ul>
+                <li><a href="#intro">1. はじめに</a></li>
+                <li><a href="#setup">2. 環境構築</a></li>
+                <li><a href="#basics">3. 基礎</a></li>
+                <li><a href="#ranking">4. ランキング</a></li>
+                <li><a href="#aggregation">5. 集計</a></li>
+                <li><a href="#partition">6. PARTITION BY</a></li>
+                <li><a href="#lead-lag">7. LEAD/LAG</a></li>
+                <li><a href="#drill">8. 最終演習</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <section id="intro">
+            <h2>1. はじめに：なぜウィンドウ関数を学ぶのか？</h2>
+            
+            <h3>1.1 ウィンドウ関数とは</h3>
+            <p>
+                ウィンドウ関数（Window Function）は、<strong>行をグループ化せずに、複数行にわたる計算を実行できる</strong>SQLの強力な機能です。
+                通常の集約関数（SUM、AVGなど）は、GROUP BY句を使うと結果が1行にまとまってしまいますが、
+                ウィンドウ関数を使えば<strong>元の行数を保ったまま集計値を計算</strong>できます。
+            </p>
+
+            <div class="experiment-box">
+                <h4>💡 具体例で理解する</h4>
+                <p>例えば、「各商品の売上と、カテゴリ全体の売上合計を同時に表示したい」という要求があったとします。</p>
+                <p><strong>通常の集約関数では：</strong></p>
+                <pre>SELECT category_name, SUM(sales) 
+FROM products 
+GROUP BY category_name;
+-- 結果: カテゴリ毎に1行（商品情報は失われる）</pre>
+                
+                <p><strong>ウィンドウ関数を使うと：</strong></p>
+                <pre>SELECT 
+    product_name, 
+    sales,
+    SUM(sales) OVER(PARTITION BY category_name) as category_total
+FROM products;
+-- 結果: 商品毎に1行を保ったまま、カテゴリ合計も表示</pre>
+            </div>
+
+            <h3>1.2 この記事で学べること</h3>
+            <ul>
+                <li><code>ROW_NUMBER()</code>、<code>RANK()</code>、<code>DENSE_RANK()</code> によるランキング</li>
+                <li><code>SUM() OVER()</code>、<code>AVG() OVER()</code> による集計と累積計算</li>
+                <li><code>PARTITION BY</code> によるグループ分割</li>
+                <li><code>LEAD()</code>、<code>LAG()</code> による前後の行参照</li>
+                <li><code>FIRST_VALUE()</code>、<code>LAST_VALUE()</code> によるウィンドウ内の値取得</li>
+                <li><code>NTILE()</code> によるデータの均等分割</li>
+                <li>フレーム句（<code>ROWS BETWEEN</code>）による移動平均・累積計算</li>
+                <li>実務での活用例（売上ランキング、前月比、顧客セグメンテーションなど）</li>
+            </ul>
+
+            <div class="important-box">
+                <h4>⚠️ 前提知識</h4>
+                <p>本記事は、第01〜12回講義で学んだ以下の内容を理解していることを前提とします：</p>
+                <ul>
+                    <li>基本的なSELECT文（WHERE、JOIN、GROUP BY、ORDER BY）</li>
+                    <li>集約関数（SUM、AVG、COUNT、MAX、MIN）</li>
+                    <li>サブクエリとWITH句（CTE）の基礎</li>
+                    <li>PostgreSQLのDockerコンテナの操作</li>
+                </ul>
+            </div>
+
+            <h3>1.3 学習の流れ</h3>
+            <p>
+                本記事では、<strong>5,000件の注文データを含むeコマースのデータベース</strong>を使って、
+                ハンズオン形式でウィンドウ関数を学びます。各セクションで実際にSQLを実行しながら、
+                理論と実践の両面から理解を深めていきます。
+            </p>
+            <p>
+                想定学習時間は<strong>約90分</strong>です。各セクションの実験に取り組み、
+                章末の問題を解くことで、実務で使えるレベルのスキルを身につけられます。
+            </p>
+        </section>
+
+        <section id="setup">
+            <h2>2. 実験環境の構築</h2>
+            <p>
+                まずはウィンドウ関数を実験するためのデータベース環境をセットアップします。
+                今回は、<strong>eコマースの売上データ</strong>をテーマに、以下のテーブルを使用します：
+            </p>
+            <ul>
+                <li><code>categories</code> - 商品カテゴリ（8件）</li>
+                <li><code>products</code> - 商品マスタ（100件）</li>
+                <li><code>customers</code> - 顧客情報（500件）</li>
+                <li><code>orders</code> - 注文データ（5,000件）</li>
+                <li><code>order_items</code> - 注文明細（約15,000件）</li>
+            </ul>
+
+            <h3>2.0 環境のセットアップ</h3>
+            <div class="step-box">
+                <h4>⚠️ 初回セットアップの前提条件</h4>
+                <ul>
+                    <li><code>package.json</code> - NPMパッケージ設定ファイル</li>
+                    <li><code>tsconfig.json</code> - TypeScript設定ファイル</li>
+                    <li><code>scripts/</code> フォルダ - SQLランナースクリプト（<code>sqlFileRunner.ts</code>）</li>
+                    <li><code>sql/</code> フォルダ - 実験用SQLファイル</li>
+                </ul>
+            </div>
+            
+            <div class="step-box">
+                <h4>📦 セットアップ手順</h4>
+                <ol>
+                    <li><strong>PostgreSQL 17のDockerコンテナを起動</strong>
+                        <pre>cd ../DB-PostgreSQL
+npm run db:up</pre>
+                        <p class="note">コンテナが起動するまで数秒待ちます。</p>
+                    </li>
+                    <li><strong>ウィンドウ関数フォルダに移動</strong>
+                        <pre>cd ../ウィンドウ関数</pre>
+                    </li>
+                    <li><strong>依存関係をインストール</strong>（初回のみ必要）
+                        <pre>npm install</pre>
+                        <p class="note">TypeScriptランタイム（tsx）などがインストールされます。</p>
+                    </li>
+                    <li><strong>セットアップSQLを実行</strong>
+                        <pre>npm run sql sql/setup.sql</pre>
+                        <p class="note">10〜20秒ほどでテーブル作成とデータ投入が完了します。</p>
+                    </li>
+                </ol>
+            </div>
+
+            <div class="important-box">
+                <h4>💡 使用する主要コマンド</h4>
+                <ul>
+                    <li><code>npm run sql &lt;ファイルパス&gt;</code> - 指定したSQLファイルを実行</li>
+                    <li><code>npm run sql:en &lt;ファイルパス&gt;</code> - エラーメッセージを英語で表示</li>
+                    <li><code>npm run db:up</code> - PostgreSQLコンテナを起動</li>
+                    <li><code>npm run db:down</code> - PostgreSQLコンテナを停止</li>
+                </ul>
+                <p class="warning">
+                    ⚠️ <strong>重要：</strong> <code>npm run sql</code> コマンドは、PostgreSQL 17のDockerコンテナ
+                    （コンテナ名: <code>pg17</code>）に接続してSQLを実行します。実行前にコンテナが起動していることを必ず確認してください。
+                </p>
+            </div>
+
+            <h3>2.1 データ構造の確認</h3>
+            <p>セットアップが完了したら、データの概要を確認してみましょう：</p>
+            
+            <div class="code-block">
+                <p class="filename">📁 確認用SQL（psqlまたは独自ファイルで実行）</p>
+                <pre>-- テーブル一覧とレコード数
+SELECT 'categories' as テーブル名, COUNT(*) as 件数, 1 as order_seq FROM categories
+UNION ALL SELECT 'products', COUNT(*), 2 FROM products
+UNION ALL SELECT 'customers', COUNT(*), 3 FROM customers
+UNION ALL SELECT 'orders', COUNT(*), 4 FROM orders
+UNION ALL SELECT 'order_items', COUNT(*), 5 FROM order_items
+ORDER BY order_seq;</pre>
+            </div>
+
+            <div class="result">
+                <h4>📊 実行結果例：</h4>
+                <pre> テーブル名  | 件数
+-------------+-------
+ categories  |     8
+ products    |   100
+ customers   |   500
+ orders      |  5000
+ order_items | ~15000</pre>
+            </div>
+
+            <h3>2.2 テーブル構造とリレーションシップ</h3>
+            <div class="formula-box">
+                <h4>📐 ER図（簡略版）</h4>
+                <pre>categories (1) ←─── (*) products
+    ↓                          ↓
+    |                   order_items (*)
+    |                          ↓
+customers (1) ───→ (*) orders</pre>
+                <ul>
+                    <li><code>categories.category_id</code> ← <code>products.category_id</code></li>
+                    <li><code>products.product_id</code> ← <code>order_items.product_id</code></li>
+                    <li><code>customers.customer_id</code> ← <code>orders.customer_id</code></li>
+                    <li><code>orders.order_id</code> ← <code>order_items.order_id</code></li>
+                </ul>
+            </div>
+
+            <p>
+                この構造により、「カテゴリ別の売上分析」「顧客別の購入傾向」「商品ランキング」など、
+                様々な角度からのデータ分析が可能になります。
+            </p>
+        </section>
+
+        <section id="basics">
+            <h2>3. ウィンドウ関数の基礎</h2>
+            
+            <h3>3.1 基本構文</h3>
+            <p>ウィンドウ関数の基本的な構文は以下の通りです：</p>
+            
+            <div class="code-block">
+                <pre>SELECT 
+    通常の列,
+    ウィンドウ関数() OVER (
+        [PARTITION BY 列名]
+        [ORDER BY 列名]
+        [フレーム句]
+    ) AS 別名
+FROM テーブル名;</pre>
+            </div>
+
+            <div class="formula-box">
+                <h4>🔑 構文の要素</h4>
+                <ul>
+                    <li><strong>ウィンドウ関数</strong>: ROW_NUMBER(), RANK(), SUM()など</li>
+                    <li><strong>PARTITION BY</strong>（省略可）: データをグループに分割</li>
+                    <li><strong>ORDER BY</strong>（省略可）: ウィンドウ内での並び順を指定</li>
+                    <li><strong>フレーム句</strong>（省略可）: 計算対象となる行の範囲を指定</li>
+                </ul>
+            </div>
+
+            <h3>3.2 最もシンプルな例：全行に通し番号を付ける</h3>
+            <div class="code-block">
+                <pre>-- 商品テーブルに通し番号を付ける
+SELECT 
+    ROW_NUMBER() OVER (ORDER BY product_id) as 行番号,
+    product_id,
+    product_name,
+    price
+FROM products
+LIMIT 10;</pre>
+            </div>
+
+            <div class="result">
+                <h4>📊 実行結果例：</h4>
+                <pre> 行番号 | product_id |   product_name    | price
+--------+------------+-------------------+--------
+      1 |          1 | ノートPC_1        | 523.45
+      2 |          2 | タブレット_2      | 789.23
+      3 |          3 | スマートフォン_3  | 342.67
+      ...</pre>
+            </div>
+
+            <h3>3.3 OVER句を書かないとエラーになる</h3>
+            <div class="important-box">
+                <h4>⚠️ よくある間違い</h4>
+                <p>ウィンドウ関数を使う際は、<strong>必ずOVER句が必要</strong>です：</p>
+                <pre>-- ❌ エラー: OVER句がない
+SELECT ROW_NUMBER(), product_name FROM products;
+
+-- ✅ 正しい
+SELECT ROW_NUMBER() OVER(), product_name FROM products;</pre>
+            </div>
+
+            <div class="confirmation-box">
+                <h4>✅ 定着確認 1</h4>
+                <p>
+                    <code>customers</code>テーブルから、顧客名とregistration_date（登録日）を取得し、
+                    registration_dateが古い順に通し番号を付けてください。上位10件のみ表示してください。
+                </p>
+                <details>
+                    <summary>解答例を見る</summary>
+                    <pre>SELECT 
+    ROW_NUMBER() OVER (ORDER BY registration_date) as 順位,
+    customer_name,
+    registration_date
+FROM customers
+LIMIT 10;</pre>
+                </details>
+            </div>
+        </section>
+
+        <section id="ranking">
+            <h2>4. ランキング関数：ROW_NUMBER、RANK、DENSE_RANK</h2>
+            
+            <h3>4.1 3つのランキング関数の違い</h3>
+            <p>
+                PostgreSQLには、順位を付けるための3つの関数があります。
+                これらは<strong>同じ値が複数ある場合の挙動</strong>が異なります。
+            </p>
+
+            <table class="comparison-table">
+                <thead>
+                    <tr>
+                        <th>関数</th>
+                        <th>同順位の扱い</th>
+                        <th>次の順位</th>
+                        <th>使用例</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>ROW_NUMBER()</code></td>
+                        <td>重複なし（必ず連番）</td>
+                        <td>次は +1</td>
+                        <td>1,2,3,4,5...</td>
+                    </tr>
+                    <tr>
+                        <td><code>RANK()</code></td>
+                        <td>同順位あり</td>
+                        <td>次は飛び番</td>
+                        <td>1,2,2,4,5...</td>
+                    </tr>
+                    <tr>
+                        <td><code>DENSE_RANK()</code></td>
+                        <td>同順位あり</td>
+                        <td>次は +1</td>
+                        <td>1,2,2,3,4...</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3>4.2 実験：3つの関数を比較する</h3>
+            <div class="experiment-box">
+                <h4>🧪 実験：同じ価格の商品に順位を付ける</h4>
+                <div class="code-block">
+                    <pre>-- 価格が近い商品をいくつか抽出して、3つの関数で順位付け
+WITH sample_products AS (
+    SELECT product_id, product_name, 
+           ROUND(price, -1) as rounded_price  -- 10円単位に丸める
+    FROM products
+    LIMIT 20
+)
+SELECT 
+    rounded_price,
+    product_name,
+    ROW_NUMBER() OVER (ORDER BY rounded_price) as row_num,
+    RANK() OVER (ORDER BY rounded_price) as rank_num,
+    DENSE_RANK() OVER (ORDER BY rounded_price) as dense_rank_num
+FROM sample_products
+ORDER BY rounded_price, product_name;</pre>
+                </div>
+
+                <div class="result">
+                    <h4>📊 実行結果の見方：</h4>
+                    <pre> rounded_price | product_name  | row_num | rank_num | dense_rank_num
+---------------+---------------+---------+----------+----------------
+           100 | Product_A     |       1 |        1 |              1
+           100 | Product_B     |       2 |        1 |              1  ← 同順位
+           200 | Product_C     |       3 |        3 |              2  ← RANKは飛び番</pre>
+                    <p>
+                        <strong>ポイント：</strong> 100円の商品が2つある場合、<br>
+                        - ROW_NUMBERは1,2と連番<br>
+                        - RANKは1,1の次が3（2番を飛ばす）<br>
+                        - DENSE_RANKは1,1の次が2（連続）
+                    </p>
+                </div>
+            </div>
+
+            <h3>4.3 カテゴリ別の商品ランキング</h3>
+            <p>
+                実務でよく使うのが、<strong>グループ毎のランキング</strong>です。
+                これには<code>PARTITION BY</code>を使います。
+            </p>
+
+            <div class="code-block">
+                <pre>-- 各カテゴリ内で、価格が高い順にランキング
+SELECT 
+    c.category_name,
+    p.product_name,
+    p.price,
+    RANK() OVER (
+        PARTITION BY c.category_id 
+        ORDER BY p.price DESC
+    ) as category_rank
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+ORDER BY c.category_name, category_rank
+LIMIT 20;</pre>
+            </div>
+
+            <div class="result">
+                <h4>📊 実行結果例：</h4>
+                <pre> category_name |   product_name   | price  | category_rank
+---------------+------------------+--------+---------------
+ Books         | 技術書_15        | 987.50 |             1
+ Books         | ビジネス書_11    | 876.32 |             2
+ Books         | 小説_13          | 654.21 |             3
+ Electronics   | ノートPC_1       | 999.99 |             1
+ Electronics   | カメラ_5         | 898.76 |             2
+ ...</pre>
+                <p>
+                    各カテゴリ内で価格順にランキングされ、カテゴリが変わるとランキングが1から始まります。
+                </p>
+            </div>
+
+            <div class="confirmation-box">
+                <h4>✅ 定着確認 2</h4>
+                <p>
+                    各地域(region)ごとに、顧客の総注文額が多い順にランキングを付けてください。
+                    region, customer_name, 総注文額, 地域内順位 を表示し、各地域の上位3名のみ表示してください。
+                </p>
+                <details>
+                    <summary>ヒント</summary>
+                    <p>
+                        1. customersとordersをJOIN<br>
+                        2. GROUP BYで顧客・地域別に集計<br>
+                        3. RANK() OVER (PARTITION BY region ORDER BY 総注文額 DESC)<br>
+                        4. 外側のクエリでWHERE rank <= 3
+                    </p>
+                </details>
+            </div>
+        </section>
+
+        <section id="aggregation">
+            <h2>5. 集計ウィンドウ関数：SUM、AVG、COUNT OVER</h2>
+            
+            <h3>5.1 通常の集約 vs ウィンドウ集約</h3>
+            <p>
+                冒頭で述べたように、ウィンドウ関数の最大の特徴は<strong>「行を保ったまま集計できる」</strong>ことです。
+                実例で比較してみましょう。
+            </p>
+
+            <div class="experiment-box">
+                <h4>🧪 実験：通常のGROUP BYとウィンドウ関数の比較</h4>
+                
+                <p><strong>パターン1：通常のGROUP BY</strong></p>
+                <div class="code-block">
+                    <pre>-- カテゴリ別の平均価格（1カテゴリ=1行に集約される）
+SELECT 
+    c.category_name,
+    ROUND(AVG(p.price),2) as avg_price
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+GROUP BY c.category_name
+ORDER BY avg_price DESC;</pre>
+                </div>
+
+                <div class="result">
+                    <pre> category_name | avg_price
+---------------+-----------
+ Electronics   |    678.45
+ Books         |    523.12
+ ...</pre>
+                    <p>→ 商品の詳細情報は失われ、カテゴリ毎に1行になる</p>
+                </div>
+
+                <p><strong>パターン2：ウィンドウ関数</strong></p>
+                <div class="code-block">
+                    <pre>-- 各商品の価格と、所属カテゴリの平均価格を同時に表示
+SELECT 
+    c.category_name,
+    p.product_name,
+    p.price,
+    AVG(p.price) OVER (PARTITION BY c.category_id) as category_avg_price,
+    p.price - AVG(p.price) OVER (PARTITION BY c.category_id) as diff_from_avg
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+ORDER BY c.category_name, p.price DESC
+LIMIT 15;</pre>
+                </div>
+
+                <div class="result">
+                    <pre> category_name |  product_name  | price  | category_avg_price | diff_from_avg
+---------------+----------------+--------+--------------------+---------------
+ Books         | 技術書_15      | 987.50 |             523.12 |        464.38
+ Books         | ビジネス書_11  | 876.32 |             523.12 |        353.20
+ Books         | 小説_13        | 654.21 |             523.12 |        131.09
+ ...</pre>
+                    <p>→ 各商品の行が保たれ、カテゴリ平均との差も計算できる</p>
+                </div>
+            </div>
+
+            <div class="confirmation-box">
+                <h4>✅ 定着確認 3</h4>
+                <p>
+                    各顧客の注文回数と、全顧客の平均注文回数を同時に表示してください。
+                    さらに、平均との差も計算してください。注文回数が多い順に上位20名を表示してください。
+                </p>
+            </div>
+        </section>
+
+        <section id="partition">
+            <h2>6. PARTITION BY：グループ分割</h2>
+            <p>
+                <code>PARTITION BY</code>はデータを<strong>グループに分割</strong>し、各グループ内で独立してウィンドウ関数を適用します。GROUP BYと異なり、<strong>行を集約しません</strong>。
+            </p>
+            <h3>6.1 複数列でのグループ分割</h3>
+            <div class="code-block">
+                <pre>-- 地域と会員レベル別で、顧客の購買額ランキング
+WITH customer_totals AS (
+    SELECT 
+        c.customer_id,
+        c.customer_name,
+        c.region,
+        c.membership_level,
+        COALESCE(SUM(o.total_amount), 0) as total_spent
+    FROM customers c
+    LEFT JOIN orders o ON c.customer_id = o.customer_id
+    GROUP BY c.customer_id, c.customer_name, c.region, c.membership_level
+)
+SELECT 
+    region,
+    membership_level,
+    customer_name,
+    total_spent,
+    RANK() OVER (
+        PARTITION BY region, membership_level 
+        ORDER BY total_spent DESC
+    ) as segment_rank
+FROM customer_totals
+WHERE total_spent > 0
+ORDER BY region, membership_level, segment_rank;</pre>
+            </div>
+            <p><strong>処理内容：</strong> 地域とレベルの組み合わせ毎に、独立したランキングを作成します。</p>
+        </section>
+
+        <section id="lead-lag">
+            <h2>7. LEAD/LAG：前後の行を参照する</h2>
+            
+            <h3>7.1 LEADとLAG関数</h3>
+            <p>
+                <code>LEAD()</code>と<code>LAG()</code>は、<strong>現在の行から見て、前後の行の値</strong>を取得する関数です。
+                これにより、前月比・前年比・前回値との差分などが簡単に計算できます。
+            </p>
+
+            <table class="comparison-table">
+                <thead>
+                    <tr>
+                        <th>関数</th>
+                        <th>取得する行</th>
+                        <th>使用例</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>LAG(列名, N)</code></td>
+                        <td>N行前の値</td>
+                        <td>前月の売上、前日の株価</td>
+                    </tr>
+                    <tr>
+                        <td><code>LEAD(列名, N)</code></td>
+                        <td>N行後の値</td>
+                        <td>次月の予測値、次の注文日</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3>7.2 前月比計算の基本例</h3>
+            <div class="code-block">
+                <pre>-- 月別売上と前月比を計算
+WITH monthly_sales AS (
+    SELECT 
+        TO_CHAR(order_date, 'YYYY-MM') as year_month,
+        SUM(total_amount) as monthly_total
+    FROM orders
+    GROUP BY TO_CHAR(order_date, 'YYYY-MM')
+)
+SELECT 
+    year_month,
+    monthly_total,
+    LAG(monthly_total) OVER (ORDER BY year_month) as prev_month,
+    ROUND(100.0 * (monthly_total - LAG(monthly_total) OVER (ORDER BY year_month))
+        / LAG(monthly_total) OVER (ORDER BY year_month), 2) as growth_rate_percent
+FROM monthly_sales
+ORDER BY year_month;</pre>
+            </div>
+            
+            <p>
+                LAG()とLEAD()は演習を通じて身体で習得してください。
+                詳細な実装方法は、実際の問題解き直しで学べます。
+            </p>
+        </section>
+
+        <section id="advanced">
+            <h2>8. その他の高度な関数</h2>
+            <p>
+                <code>NTILE</code>、<code>FIRST_VALUE</code>、<code>LAST_VALUE</code>などの関数で、より高度な集計が可能になります。
+            </p>
+            <h3>8.1 NTILE：データを均等分割</h3>
+            <p>
+                <code>NTILE(N)</code>はデータを<strong>N個のグループに均等分割</strong>します。顧客セグメンテーション（VIP、一般など）に便利です。
+            </p>
+            <div class="code-block">
+                <pre>-- 顧客を総購買額で4つのセグメントに分類
+WITH customer_totals AS (
+    SELECT 
+        c.customer_name,
+        COALESCE(SUM(o.total_amount), 0) as total_spent
+    FROM customers c
+    LEFT JOIN orders o ON c.customer_id = o.customer_id
+    GROUP BY c.customer_id, c.customer_name
+    HAVING COALESCE(SUM(o.total_amount), 0) > 0
+)
+SELECT 
+    customer_name,
+    total_spent,
+    NTILE(4) OVER (ORDER BY total_spent DESC) as quartile,
+    CASE NTILE(4) OVER (ORDER BY total_spent DESC)
+        WHEN 1 THEN 'VIP'
+        WHEN 2 THEN 'Premium'
+        WHEN 3 THEN 'Standard'
+        WHEN 4 THEN 'Basic'
+    END as segment
+FROM customer_totals
+ORDER BY total_spent DESC
+LIMIT 30;</pre>
+            </div>
+            <p><strong>処理内容：</strong> データを4分割し、各顧客に VIP/Premium/Standard/Basic のセグメント名を付与します。</p>
+
+            <h3>8.2 FIRST_VALUEとLAST_VALUE</h3>
+            <p>
+                ウィンドウ内の<strong>最初または最後の値</strong>を取得します。
+                各グループの代表値や、期間の最初・最後の値を取得するのに便利です。
+            </p>
+
+            <div class="code-block">
+                <pre>-- 各カテゴリで最も高い商品と最も安い商品を全商品に付与
+SELECT 
+    c.category_name,
+    p.product_name,
+    p.price,
+    FIRST_VALUE(p.product_name) OVER (
+        PARTITION BY c.category_id 
+        ORDER BY p.price DESC
+    ) as most_expensive_product,
+    LAST_VALUE(p.product_name) OVER (
+        PARTITION BY c.category_id 
+        ORDER BY p.price DESC
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) as cheapest_product
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+ORDER BY c.category_name, p.price DESC
+LIMIT 25;</pre>
+            </div>
+
+            <div class="important-box">
+                <h4>⚠️ LAST_VALUEの注意点</h4>
+                <p>
+                    <code>LAST_VALUE</code>を使う際は、<strong>必ずフレーム句を明示</strong>してください。
+                    デフォルトだと「現在行まで」が範囲になり、期待通りに動作しません。
+                </p>
+                <pre>-- ❌ 意図しない結果（現在行が"最後"になる）
+LAST_VALUE(...) OVER (PARTITION BY ... ORDER BY ...)
+
+-- ✅ 正しい（ウィンドウ全体の最後を取得）
+LAST_VALUE(...) OVER (
+    PARTITION BY ... 
+    ORDER BY ...
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+)</pre>
+            </div>
+        </section>
+
+        <section id="drill">
+            <h2>9. 実践演習問題</h2>
+            
+            <div class="drill-box">
+                <h4>📝 定着確認1：顧客の登録日順通し番号</h4>
+                <p><code>customers</code>テーブルから、顧客名とregistration_date（登録日）を取得し、registration_dateが古い順に通し番号を付けてください。上位10件のみ表示してください。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>SELECT 
+    ROW_NUMBER() OVER (ORDER BY registration_date) as 順位,
+    customer_name,
+    registration_date
+FROM customers
+LIMIT 10;</pre>
+                        <p><strong>実行コマンド:</strong> <code>npm run sql sql/exercises.sql</code></p>
+                    </div>
+                </details>
+            </div>
+
+            <div class="drill-box">
+                <h4>📝 定着確認2：カテゴリ別商品ランキング</h4>
+                <p>各カテゴリ内で、商品を価格が高い順にランキングしてください。RANK()を使用し、上位20件を表示してください。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>SELECT 
+    c.category_name,
+    p.product_name,
+    p.price,
+    RANK() OVER (
+        PARTITION BY c.category_id 
+        ORDER BY p.price DESC
+    ) as category_rank
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+ORDER BY c.category_name, category_rank
+LIMIT 20;</pre>
+                        <p><strong>ポイント:</strong> <code>PARTITION BY</code> でカテゴリごとに独立したランキングを作成</p>
+                    </div>
+                </details>
+            </div>
+
+            <div class="drill-box">
+                <h4>📝 定着確認3：カテゴリ別平均価格との差</h4>
+                <p>各商品について、カテゴリの平均価格を計算し、その商品の価格がカテゴリ平均からどれだけ離れているかを計算してください。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>SELECT 
+    c.category_name,
+    p.product_name,
+    p.price,
+    ROUND(AVG(p.price) OVER (PARTITION BY c.category_id)::numeric, 2) as category_avg_price,
+    ROUND((p.price - AVG(p.price) OVER (PARTITION BY c.category_id))::numeric, 2) as diff_from_avg
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+ORDER BY c.category_name, p.price DESC
+LIMIT 15;</pre>
+                        <p><strong>ポイント:</strong> ウィンドウ関数で各行に集計値を付与できる</p>
+                    </div>
+                </details>
+            </div>
+
+            <div class="drill-box">
+                <h4>💡 問題1：商品売上のランキング</h4>
+                <p>各商品の売上を降順でランキングし、同じ売上の商品には同じランクを付けてください。RANK()を使用します。order_items テーブルから合計売上を計算してください。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>SELECT 
+    p.product_name,
+    SUM(oi.quantity * oi.price) as total_sales,
+    RANK() OVER(ORDER BY SUM(oi.quantity * oi.price) DESC) as rank
+FROM products p
+JOIN order_items oi ON p.product_id = oi.product_id
+GROUP BY p.product_id, p.product_name
+ORDER BY rank
+LIMIT 10;</pre>
+                        <p><strong>ポイント:</strong> GROUP BY で集計してから RANK() でランキング</p>
+                    </div>
+                </details>
+            </div>
+
+            <div class="drill-box">
+                <h4>💡 問題2：カテゴリ別売上シェア</h4>
+                <p>各商品について、その売上がカテゴリ全体に占める割合（%）を計算してください。PARTITION BY を使用します。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>SELECT 
+    p.product_name,
+    c.category_name,
+    SUM(oi.quantity) as sales,
+    SUM(SUM(oi.quantity)) OVER(PARTITION BY c.category_id) as category_total,
+    ROUND(100.0 * SUM(oi.quantity) / SUM(SUM(oi.quantity)) OVER(PARTITION BY c.category_id), 2) as share_percent
+FROM products p
+JOIN categories c ON p.category_id = c.category_id
+JOIN order_items oi ON p.product_id = oi.product_id
+GROUP BY p.product_id, p.product_name, c.category_id, c.category_name
+ORDER BY c.category_name, sales DESC;</pre>
+                        <p><strong>ポイント:</strong> 集計後の合計を再度ウィンドウ関数で計算し、シェア率を求める</p>
+                    </div>
+                </details>
+            </div>
+
+            <div class="drill-box">
+                <h4>💡 問題3：前月の売上との比較</h4>
+                <p>LEAD()とLAG()を使って、前月の売上を参照し、前月比を計算してください。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>WITH monthly_sales AS (
+    SELECT 
+        DATE_TRUNC('month', o.order_date)::DATE as month,
+        SUM(oi.quantity * oi.price) as total_sales
+    FROM orders o
+    JOIN order_items oi ON o.order_id = oi.order_id
+    GROUP BY DATE_TRUNC('month', o.order_date)
+)
+SELECT 
+    month,
+    total_sales,
+    LAG(total_sales) OVER(ORDER BY month) as prev_month_sales,
+    CASE 
+        WHEN LAG(total_sales) OVER(ORDER BY month) IS NULL THEN NULL
+        ELSE ROUND(100.0 * (total_sales - LAG(total_sales) OVER(ORDER BY month)) 
+                / LAG(total_sales) OVER(ORDER BY month), 2)
+    END as growth_rate_percent
+FROM monthly_sales
+ORDER BY month;</pre>
+                        <p><strong>ポイント:</strong> LAG() で前月の売上を取得し、前月比を計算</p>
+                    </div>
+                </details>
+            </div>
+
+            <div class="drill-box">
+                <h4>💡 問題4：顧客セグメンテーション</h4>
+                <p>NTILE()を使って、顧客を売上額の多い順に4つのグループ（VIP、一般、新規、休止）に分割してください。</p>
+                <details>
+                    <summary>💡 解答を見る</summary>
+                    <div class="solution-box">
+                        <pre>WITH customer_sales AS (
+    SELECT 
+        c.customer_id,
+        c.customer_name,
+        COALESCE(SUM(oi.quantity * oi.price), 0) as total_purchase
+    FROM customers c
+    LEFT JOIN orders o ON c.customer_id = o.customer_id
+    LEFT JOIN order_items oi ON o.order_id = oi.order_id
+    GROUP BY c.customer_id, c.customer_name
+)
+SELECT 
+    customer_name,
+    ROUND(total_purchase::numeric, 2) as total_purchase,
+    NTILE(4) OVER(ORDER BY total_purchase DESC) as segment_rank,
+    CASE NTILE(4) OVER(ORDER BY total_purchase DESC)
+        WHEN 1 THEN 'VIP'
+        WHEN 2 THEN '一般'
+        WHEN 3 THEN '新規'
+        WHEN 4 THEN '休止'
+    END as segment
+FROM customer_sales
+ORDER BY total_purchase DESC;</pre>
+                        <p><strong>ポイント:</strong> NTILE(4) で4分割し、CASE で セグメント名を付与</p>
+                    </div>
+                </details>
+            </div>
+        </section>
+
+        <section id="summary">
+            <h2>まとめ：ウィンドウ関数を実務で活用する</h2>
+            
+            <h3>学んだこと</h3>
+            <ul>
+                <li>ウィンドウ関数の基本構文（<code>OVER句</code>）</li>
+                <li>ランキング関数（<code>ROW_NUMBER</code>、<code>RANK</code>、<code>DENSE_RANK</code>）</li>
+                <li>集計ウィンドウ関数（<code>SUM</code>、<code>AVG</code>、<code>COUNT OVER</code>）</li>
+                <li><code>PARTITION BY</code>によるグループ分割</li>
+                <li><code>LEAD</code>/<code>LAG</code>による前後の行参照</li>
+                <li>高度な関数（<code>NTILE</code>、<code>FIRST_VALUE</code>、<code>LAST_VALUE</code>）の活用</li>
+            </ul>
+
+            <h3>実務での活用シーン</h3>
+            <div class="experiment-box">
+                <h4>💼 実務での使用例</h4>
+                <ul>
+                    <li><strong>売上分析:</strong> 月別売上、前月比、累積売上、移動平均</li>
+                    <li><strong>ランキング:</strong> 商品別売上ランキング、地域別ランキング</li>
+                    <li><strong>顧客分析:</strong> 顧客セグメンテーション、RFM分析</li>
+                    <li><strong>在庫管理:</strong> 累積在庫、回転率の計算</li>
+                    <li><strong>KPI追跡:</strong> 目標達成率、進捗率の可視化</li>
+                </ul>
+            </div>
+        </section>
+
+    </main>
+
+    <footer>
+        <p>作成：DB工学 技術解説プロジェクト</p>
+        <p><strong>PostgreSQL 17</strong> | <strong>ウィンドウ関数</strong></p>
+        <p>想定学習時間：約90分（読解 + 実験 + 演習）</p>
+        <p style="font-size: 0.85rem; color: #64748b; margin-top: 1.5rem;">📝 <em>作成所要時間：約20時間</em></p>
+    </footer>
+</body>
+</html>
