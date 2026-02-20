@@ -42,6 +42,15 @@
 FROM products 
 GROUP BY category_name;
 -- 結果: カテゴリ毎に1行（商品情報は失われる）</pre>
+                                <div class="code-explain">
+                                    <p><strong>コードの解説:</strong></p>
+                                    <ul>
+                                        <li>1行目: 集約列とSUMでカテゴリ別売上を計算。</li>
+                                        <li>2行目: 対象テーブルを指定。</li>
+                                        <li>3行目: カテゴリで集約し、1カテゴリ=1行にする。</li>
+                                        <li>4行目: 集約の結果、商品行が失われることを示す注釈。</li>
+                                    </ul>
+                                </div>
                 
                 <p><strong>ウィンドウ関数を使うと：</strong></p>
                 <pre>SELECT 
@@ -50,6 +59,15 @@ GROUP BY category_name;
     SUM(sales) OVER(PARTITION BY category_name) as category_total
 FROM products;
 -- 結果: 商品毎に1行を保ったまま、カテゴリ合計も表示</pre>
+                                <div class="code-explain">
+                                    <p><strong>コードの解説:</strong></p>
+                                    <ul>
+                                        <li>1-3行目: 商品ごとの行をそのまま出力。</li>
+                                        <li>4行目: PARTITION BYでカテゴリ単位の合計を各行に付与。</li>
+                                        <li>5行目: 元の行数を保持したまま計算するのがウィンドウ関数の特徴。</li>
+                                        <li>6行目: 結果の見え方を示す注釈。</li>
+                                    </ul>
+                                </div>
             </div>
 
             <h3>1.2 この記事で学べること</h3>
@@ -118,17 +136,42 @@ FROM products;
                     <li><strong>PostgreSQL 17のDockerコンテナを起動</strong>
                         <pre>cd ../DB-PostgreSQL
 npm run db:up</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1行目: DB用のプロジェクトに移動。</li>
+                                <li>2行目: PostgreSQLコンテナを起動。</li>
+                            </ul>
+                        </div>
                         <p class="note">コンテナが起動するまで数秒待ちます。</p>
                     </li>
                     <li><strong>ウィンドウ関数フォルダに移動</strong>
                         <pre>cd ../ウィンドウ関数</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1行目: SQL演習用のフォルダに戻る。</li>
+                            </ul>
+                        </div>
                     </li>
                     <li><strong>依存関係をインストール</strong>（初回のみ必要）
                         <pre>npm install</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1行目: TypeScript実行環境などの依存関係を導入。</li>
+                            </ul>
+                        </div>
                         <p class="note">TypeScriptランタイム（tsx）などがインストールされます。</p>
                     </li>
                     <li><strong>セットアップSQLを実行</strong>
                         <pre>npm run sql sql/setup.sql</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1行目: セットアップSQLを実行し、テーブル作成とデータ投入を行う。</li>
+                            </ul>
+                        </div>
                         <p class="note">10〜20秒ほどでテーブル作成とデータ投入が完了します。</p>
                     </li>
                 </ol>
@@ -160,6 +203,15 @@ UNION ALL SELECT 'customers', COUNT(*), 3 FROM customers
 UNION ALL SELECT 'orders', COUNT(*), 4 FROM orders
 UNION ALL SELECT 'order_items', COUNT(*), 5 FROM order_items
 ORDER BY order_seq;</pre>
+                            <div class="code-explain">
+                                <p><strong>コードの解説:</strong></p>
+                                <ul>
+                                    <li>1行目: 目的を示すコメント。</li>
+                                    <li>2行目: 1つ目のテーブル件数を取得し、表示順用の列を付与。</li>
+                                    <li>3-6行目: UNION ALLで各テーブルの件数を縦に並べる。</li>
+                                    <li>7行目: order_seqで見やすく並び替える。</li>
+                                </ul>
+                            </div>
             </div>
 
             <div class="result">
@@ -181,6 +233,14 @@ ORDER BY order_seq;</pre>
     |                   order_items (*)
     |                          ↓
 customers (1) ───→ (*) orders</pre>
+                                <div class="code-explain">
+                                    <p><strong>コードの解説:</strong></p>
+                                    <ul>
+                                        <li>1行目: categoriesとproductsの1対多の関係。</li>
+                                        <li>2-4行目: productsとorder_itemsの関係、およびordersとのつながりを表現。</li>
+                                        <li>5行目: customersとordersの1対多の関係。</li>
+                                    </ul>
+                                </div>
                 <ul>
                     <li><code>categories.category_id</code> ← <code>products.category_id</code></li>
                     <li><code>products.product_id</code> ← <code>order_items.product_id</code></li>
@@ -210,6 +270,15 @@ customers (1) ───→ (*) orders</pre>
         [フレーム句]
     ) AS 別名
 FROM テーブル名;</pre>
+                            <div class="code-explain">
+                                <p><strong>コードの解説:</strong></p>
+                                <ul>
+                                    <li>1-2行目: 通常の列とウィンドウ関数の結果を同時に出力。</li>
+                                    <li>3-6行目: OVER句の中で、分割・順序・範囲を指定できる。</li>
+                                    <li>7行目: ウィンドウ関数に分かりやすい別名を付ける。</li>
+                                    <li>8行目: 対象テーブルを指定。</li>
+                                </ul>
+                            </div>
             </div>
 
             <div class="formula-box">
@@ -232,6 +301,15 @@ SELECT
     price
 FROM products
 LIMIT 10;</pre>
+                            <div class="code-explain">
+                                <p><strong>コードの解説:</strong></p>
+                                <ul>
+                                    <li>1行目: 目的を示すコメント。</li>
+                                    <li>2-3行目: product_id順で連番を付ける。</li>
+                                    <li>4-6行目: 表示したい商品情報の列を指定。</li>
+                                    <li>7-8行目: 対象テーブルと表示件数を限定。</li>
+                                </ul>
+                            </div>
             </div>
 
             <div class="result">
@@ -253,6 +331,13 @@ SELECT ROW_NUMBER(), product_name FROM products;
 
 -- ✅ 正しい
 SELECT ROW_NUMBER() OVER(), product_name FROM products;</pre>
+                            <div class="code-explain">
+                                <p><strong>コードの解説:</strong></p>
+                                <ul>
+                                    <li>1-2行目: OVER句がないためウィンドウ関数として認識されずエラー。</li>
+                                    <li>4-5行目: OVER()を付けると正しい構文になる。</li>
+                                </ul>
+                            </div>
             </div>
 
             <div class="confirmation-box">
@@ -269,6 +354,14 @@ SELECT ROW_NUMBER() OVER(), product_name FROM products;</pre>
     registration_date
 FROM customers
 LIMIT 10;</pre>
+                    <div class="code-explain">
+                        <p><strong>コードの解説:</strong></p>
+                        <ul>
+                            <li>1-2行目: 登録日の古い順で通し番号を付与。</li>
+                            <li>3-4行目: 顧客名と登録日を表示。</li>
+                            <li>5-6行目: 対象テーブルと表示件数を限定。</li>
+                        </ul>
+                    </div>
                 </details>
             </div>
         </section>
@@ -332,6 +425,14 @@ SELECT
     DENSE_RANK() OVER (ORDER BY rounded_price) as dense_rank_num
 FROM sample_products
 ORDER BY rounded_price, product_name;</pre>
+                <div class="code-explain">
+                    <p><strong>コードの解説:</strong></p>
+                    <ul>
+                        <li>1-6行目: CTEで比較対象のサンプル商品を作成し、価格を10円単位に丸める。</li>
+                        <li>7-11行目: 同じ並び順で3種類のランキング関数を並べて比較。</li>
+                        <li>12-13行目: CTEを参照し、見やすい順に並べる。</li>
+                    </ul>
+                </div>
                 </div>
 
                 <div class="result">
@@ -370,6 +471,16 @@ FROM products p
 JOIN categories c ON p.category_id = c.category_id
 ORDER BY c.category_name, category_rank
 LIMIT 20;</pre>
+                            <div class="code-explain">
+                                <p><strong>コードの解説:</strong></p>
+                                <ul>
+                                    <li>1行目: 目的を示すコメント。</li>
+                                    <li>2-5行目: 表示する列を選択。</li>
+                                    <li>6-9行目: PARTITION BYでカテゴリ内順位を作成。</li>
+                                    <li>10-12行目: 商品とカテゴリを結合。</li>
+                                    <li>13-14行目: カテゴリごとに並べて上位のみ表示。</li>
+                                </ul>
+                            </div>
             </div>
 
             <div class="result">
@@ -402,6 +513,43 @@ LIMIT 20;</pre>
                         4. 外側のクエリでWHERE rank <= 3
                     </p>
                 </details>
+                <details>
+                    <summary>解答例を見る</summary>
+                    <pre>WITH customer_totals AS (
+    SELECT 
+        c.customer_id,
+        c.customer_name,
+        c.region,
+        COALESCE(SUM(o.total_amount), 0) as total_spent
+    FROM customers c
+    LEFT JOIN orders o ON c.customer_id = o.customer_id
+    GROUP BY c.customer_id, c.customer_name, c.region
+)
+SELECT 
+    region,
+    customer_name,
+    total_spent,
+    region_rank
+FROM (
+    SELECT 
+        region,
+        customer_name,
+        total_spent,
+        RANK() OVER (PARTITION BY region ORDER BY total_spent DESC) as region_rank
+    FROM customer_totals
+) ranked
+WHERE region_rank <= 3
+ORDER BY region, region_rank;</pre>
+                    <div class="code-explain">
+                        <p><strong>コードの解説:</strong></p>
+                        <ul>
+                            <li>1-8行目: 顧客ごとの総注文額を地域別に集計。</li>
+                            <li>9-17行目: 地域ごとにRANKで順位を付与。</li>
+                            <li>18-19行目: 各地域の上位3名に絞り込み。</li>
+                            <li>20行目: 地域内順位で見やすく並べる。</li>
+                        </ul>
+                    </div>
+                </details>
             </div>
         </section>
 
@@ -427,6 +575,15 @@ FROM products p
 JOIN categories c ON p.category_id = c.category_id
 GROUP BY c.category_name
 ORDER BY avg_price DESC;</pre>
+                <div class="code-explain">
+                    <p><strong>コードの解説:</strong></p>
+                    <ul>
+                        <li>1行目: 通常の集約で1カテゴリ=1行になる例。</li>
+                        <li>2-3行目: カテゴリ名と平均価格を算出。</li>
+                        <li>4-5行目: 商品とカテゴリを結合。</li>
+                        <li>6-7行目: カテゴリで集約し、平均価格の高い順に並べる。</li>
+                    </ul>
+                </div>
                 </div>
 
                 <div class="result">
@@ -451,6 +608,16 @@ FROM products p
 JOIN categories c ON p.category_id = c.category_id
 ORDER BY c.category_name, p.price DESC
 LIMIT 15;</pre>
+                <div class="code-explain">
+                    <p><strong>コードの解説:</strong></p>
+                    <ul>
+                        <li>1行目: 商品行を保ったままカテゴリ平均との差を出す例。</li>
+                        <li>2-4行目: 商品情報を表示。</li>
+                        <li>5行目: ウィンドウ関数でカテゴリ平均を付与。</li>
+                        <li>6行目: 同じ平均値を使って平均との差を計算。</li>
+                        <li>7-9行目: 結合と並び替え、表示件数の制限。</li>
+                    </ul>
+                </div>
                 </div>
 
                 <div class="result">
@@ -470,6 +637,34 @@ LIMIT 15;</pre>
                     各顧客の注文回数と、全顧客の平均注文回数を同時に表示してください。
                     さらに、平均との差も計算してください。注文回数が多い順に上位20名を表示してください。
                 </p>
+                <details>
+                    <summary>解答例を見る</summary>
+                    <pre>WITH customer_orders AS (
+    SELECT 
+        c.customer_id,
+        c.customer_name,
+        COUNT(o.order_id) as order_count
+    FROM customers c
+    LEFT JOIN orders o ON c.customer_id = o.customer_id
+    GROUP BY c.customer_id, c.customer_name
+)
+SELECT 
+    customer_name,
+    order_count,
+    AVG(order_count) OVER () as avg_order_count,
+    order_count - AVG(order_count) OVER () as diff_from_avg
+FROM customer_orders
+ORDER BY order_count DESC
+LIMIT 20;</pre>
+                    <div class="code-explain">
+                        <p><strong>コードの解説:</strong></p>
+                        <ul>
+                            <li>1-7行目: 顧客ごとの注文回数を集計。</li>
+                            <li>8-11行目: 全体平均と平均との差をウィンドウ関数で算出。</li>
+                            <li>12-13行目: 注文回数の多い順に上位20名を表示。</li>
+                        </ul>
+                    </div>
+                </details>
             </div>
         </section>
 
@@ -504,6 +699,14 @@ SELECT
 FROM customer_totals
 WHERE total_spent > 0
 ORDER BY region, membership_level, segment_rank;</pre>
+            </div>
+            <div class="code-explain">
+                <p><strong>コードの解説:</strong></p>
+                <ul>
+                    <li>1-10行目: CTEで顧客ごとの購買額を集計し、未購入は0に補正。</li>
+                    <li>11-16行目: 地域×会員レベルごとに順位を付ける。</li>
+                    <li>17-19行目: 0円を除外し、見やすく並べる。</li>
+                </ul>
             </div>
             <p><strong>処理内容：</strong> 地域とレベルの組み合わせ毎に、独立したランキングを作成します。</p>
         </section>
@@ -558,6 +761,15 @@ SELECT
 FROM monthly_sales
 ORDER BY year_month;</pre>
             </div>
+            <div class="code-explain">
+                <p><strong>コードの解説:</strong></p>
+                <ul>
+                    <li>1-6行目: 月単位で売上を集計するCTEを作成。</li>
+                    <li>7-10行目: LAGで前月の売上を取得。</li>
+                    <li>11-12行目: 前月比の増減率を計算して小数2桁に丸める。</li>
+                    <li>13-14行目: 月順に並べる。</li>
+                </ul>
+            </div>
             
             <p>
                 LAG()とLEAD()は演習を通じて身体で習得してください。
@@ -599,6 +811,15 @@ FROM customer_totals
 ORDER BY total_spent DESC
 LIMIT 30;</pre>
             </div>
+            <div class="code-explain">
+                <p><strong>コードの解説:</strong></p>
+                <ul>
+                    <li>1-8行目: 顧客ごとの購買額を集計し、購入実績のある顧客だけに絞る。</li>
+                    <li>9-11行目: NTILE(4)で上位から4分割。</li>
+                    <li>12-16行目: 分割結果をセグメント名に変換。</li>
+                    <li>17-19行目: 売上が多い順に並べ、表示件数を制限。</li>
+                </ul>
+            </div>
             <p><strong>処理内容：</strong> データを4分割し、各顧客に VIP/Premium/Standard/Basic のセグメント名を付与します。</p>
 
             <h3>8.2 FIRST_VALUEとLAST_VALUE</h3>
@@ -627,6 +848,15 @@ JOIN categories c ON p.category_id = c.category_id
 ORDER BY c.category_name, p.price DESC
 LIMIT 25;</pre>
             </div>
+            <div class="code-explain">
+                <p><strong>コードの解説:</strong></p>
+                <ul>
+                    <li>1-4行目: 商品情報を表示。</li>
+                    <li>5-8行目: 価格降順の先頭=最高価格の商品名を取得。</li>
+                    <li>9-13行目: フレーム全体を指定して最安値の商品名を取得。</li>
+                    <li>14-17行目: 結合と並び替え、表示件数の制限。</li>
+                </ul>
+            </div>
 
             <div class="important-box">
                 <h4>⚠️ LAST_VALUEの注意点</h4>
@@ -643,6 +873,13 @@ LAST_VALUE(...) OVER (
     ORDER BY ...
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
 )</pre>
+                <div class="code-explain">
+                    <p><strong>コードの解説:</strong></p>
+                    <ul>
+                        <li>1-2行目: フレーム指定がないため「現在行まで」が範囲になる。</li>
+                        <li>4-8行目: フレームを全行に広げ、真の最後の値を取得。</li>
+                    </ul>
+                </div>
             </div>
         </section>
 
@@ -661,6 +898,14 @@ LAST_VALUE(...) OVER (
     registration_date
 FROM customers
 LIMIT 10;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-2行目: 登録日順で通し番号を付与。</li>
+                                <li>3-4行目: 顧客名と登録日を出力。</li>
+                                <li>5-6行目: 表示件数を10件に限定。</li>
+                            </ul>
+                        </div>
                         <p><strong>実行コマンド:</strong> <code>npm run sql sql/exercises.sql</code></p>
                     </div>
                 </details>
@@ -684,6 +929,14 @@ FROM products p
 JOIN categories c ON p.category_id = c.category_id
 ORDER BY c.category_name, category_rank
 LIMIT 20;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-4行目: 商品とカテゴリの情報を取得。</li>
+                                <li>5-8行目: カテゴリ内で価格順のランキングを作成。</li>
+                                <li>9-12行目: 結合し、カテゴリ順に表示。</li>
+                            </ul>
+                        </div>
                         <p><strong>ポイント:</strong> <code>PARTITION BY</code> でカテゴリごとに独立したランキングを作成</p>
                     </div>
                 </details>
@@ -705,6 +958,15 @@ FROM products p
 JOIN categories c ON p.category_id = c.category_id
 ORDER BY c.category_name, p.price DESC
 LIMIT 15;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-4行目: 商品情報とカテゴリ名を表示。</li>
+                                <li>5行目: カテゴリ平均価格を各行に付与。</li>
+                                <li>6行目: 平均との差を計算して丸める。</li>
+                                <li>7-9行目: 結合後に並べ替え、件数を制限。</li>
+                            </ul>
+                        </div>
                         <p><strong>ポイント:</strong> ウィンドウ関数で各行に集計値を付与できる</p>
                     </div>
                 </details>
@@ -725,6 +987,14 @@ JOIN order_items oi ON p.product_id = oi.product_id
 GROUP BY p.product_id, p.product_name
 ORDER BY rank
 LIMIT 10;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-3行目: 商品別売上を集計し、その合計でランキング。</li>
+                                <li>4-5行目: 商品と注文明細を結合。</li>
+                                <li>6-8行目: 集計後に順位順で上位を表示。</li>
+                            </ul>
+                        </div>
                         <p><strong>ポイント:</strong> GROUP BY で集計してから RANK() でランキング</p>
                     </div>
                 </details>
@@ -747,6 +1017,16 @@ JOIN categories c ON p.category_id = c.category_id
 JOIN order_items oi ON p.product_id = oi.product_id
 GROUP BY p.product_id, p.product_name, c.category_id, c.category_name
 ORDER BY c.category_name, sales DESC;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-3行目: 商品ごとの販売数を集計。</li>
+                                <li>4行目: 同じカテゴリ内の合計販売数を再計算。</li>
+                                <li>5行目: カテゴリ内シェア率を算出。</li>
+                                <li>6-9行目: 必要な結合と集計。</li>
+                                <li>10行目: カテゴリ内で販売数の多い順に並べる。</li>
+                            </ul>
+                        </div>
                         <p><strong>ポイント:</strong> 集計後の合計を再度ウィンドウ関数で計算し、シェア率を求める</p>
                     </div>
                 </details>
@@ -777,6 +1057,15 @@ SELECT
     END as growth_rate_percent
 FROM monthly_sales
 ORDER BY month;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-7行目: 月別売上を集計するCTEを作成。</li>
+                                <li>8-11行目: LAGで前月売上を取得。</li>
+                                <li>12-15行目: 前月がない場合はNULL、それ以外は前月比を算出。</li>
+                                <li>16-18行目: 月順で表示。</li>
+                            </ul>
+                        </div>
                         <p><strong>ポイント:</strong> LAG() で前月の売上を取得し、前月比を計算</p>
                     </div>
                 </details>
@@ -810,6 +1099,15 @@ SELECT
     END as segment
 FROM customer_sales
 ORDER BY total_purchase DESC;</pre>
+                        <div class="code-explain">
+                            <p><strong>コードの解説:</strong></p>
+                            <ul>
+                                <li>1-8行目: 顧客ごとの購買額を集計。</li>
+                                <li>9-11行目: NTILE(4)で4分割し順位を付与。</li>
+                                <li>12-16行目: CASEでセグメント名を割り当て。</li>
+                                <li>17-18行目: 売上の多い順に並べる。</li>
+                            </ul>
+                        </div>
                         <p><strong>ポイント:</strong> NTILE(4) で4分割し、CASE で セグメント名を付与</p>
                     </div>
                 </details>

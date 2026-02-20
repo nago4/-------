@@ -150,6 +150,10 @@ pre {
     font-family: 'Fira Code', 'Cascadia Code', monospace;
     line-height: 1.5;
     overflow-x: auto;
+    background: var(--code-bg);
+    color: #e2e8f0;
+    padding: 1rem;
+    border-radius: 6px;
 }
 
 code {
@@ -181,12 +185,9 @@ code {
 }
 
 .result pre {
-    background: white;
-    padding: 1rem;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    overflow-x: auto;
-    color: var(--code-bg);
+    background: var(--code-bg);
+    color: #e2e8f0;
+    border: 1px solid #0f172a;
 }
 .experiment-box {
     background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
@@ -272,6 +273,30 @@ code {
     padding: 1.5rem;
     border-radius: 8px;
     margin: 1.5rem 0;
+}
+
+.code-explain {
+    background: linear-gradient(135deg, #dbeafe 0%, #e0f2fe 100%);
+    border: 2px solid var(--info);
+    padding: 1.25rem;
+    border-radius: 8px;
+    margin: 1rem 0 1.5rem;
+    font-size: 0.95rem;
+    color: var(--text);
+}
+
+.code-explain p {
+    margin: 0 0 0.75rem;
+    color: var(--text);
+}
+
+.code-explain ul {
+    margin: 0;
+    padding-left: 1.5rem;
+}
+
+.code-explain li {
+    color: var(--text);
 }
 
 .solution-box pre {
